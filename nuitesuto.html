@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>てをあげて！ポップアップカメラ</title>
+  <style>
+    :root {
+      --bg-start: #fff7ed;
+      --bg-end: #e0f2fe;
+      --card: rgba(255, 255, 255, 0.92);
+      --primary: #f97316;
+      --primary-hover: #ea580c;
+      --secondary: #0ea5e9;
+      --secondary-hover: #0284c7;
+      --text: #1e293b;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --success: #10b981;
+      --danger: #ef4444;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Meiryo", system-ui, sans-serif;
+      background: linear-gradient(135deg, var(--bg-start) 0%, var(--bg-end) 100%);
+      color: var(--text);
+      min-height: 100vh;
+      padding: 20px 16px 40px;
+    }
+
+    .container {
+      max-width: 960px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 20px;
+    }
+
+    header h1 {
+      font-size: clamp(1.5rem, 3.5vw, 2.2rem);
+      font-weight: 800;
+      color: #0f172a;
+      letter-spacing: 0.02em;
+    }
+
+    header p {
+      color: var(--muted);
+      margin-top: 6px;
+      font-size: 0.95rem;
+    }
+
+    .app-grid {
+      display: grid;
+      grid-template-columns: 1fr;
+      gap: 20px;
+    }
+
+    @media (min-width: 820px) {
+      .app-grid {
+        grid-template-columns: 1.45fr 1fr;
+        align-items: start;
+      }
+    }
+
+    .card {
+      background: var(--card);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255, 255, 255, 0.8);
+      border-radius: 20px;
+      box-shadow: 0 12px 30px rgba(15, 23, 42, 0.08);
+      padding: 18px;
+    }
+
+    /* カメラステージ */
+    .stage-wrapper {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #0f172a;
+      border-radius: 16px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    video,
+    #skeletonCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: scaleX(-1);
+    }
+
+    #skeletonCanvas {
+      pointer-events: none;
+    }
+
+    #confettiCanvas {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+      z-index: 4;
+    }
+
+    .placeholder {
+      position: relative;
+      z-index: 2;
+      text-align: center;
+      color: #cbd5e1;
+      padding: 24px;
+    }
+
+    .placeholder-icon {
+      font-size: 3rem;
+      margin-bottom: 10px;
+      display: block;
+    }
+
+    .status-bar {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      right: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .pill {
+      background: rgba(15, 23, 42, 0.72);
+      color: #fff;
+      font-size: 0.85rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 999px;
+      backdrop-filter: blur(6px);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .pill.detected {
+      background: rgba(16, 185, 129, 0.92);
+    }
+
+    .pill.loading {
+      background: rgba(245, 158, 11, 0.92);
+    }
+
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+
+    .pill.active .dot {
+      background: #34d399;
+      box-shadow: 0 0 8px #34d399;
+    }
+
+    /* ポップアップイラスト */
+    .popup-layer {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      pointer-events: none;
+      z-index: 6;
+    }
+
+    .popup-box {
+      opacity: 0;
+      transform: scale(0.2) translateY(80px) rotate(-10deg);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      filter: drop-shadow(0 14px 20px rgba(0, 0, 0, 0.35));
+    }
+
+    .popup-box.show {
+      animation: popBounce 2.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .popup-box svg,
+    .popup-box img {
+      width: clamp(150px, 32vw, 230px);
+      height: clamp(150px, 32vw, 230px);
+      object-fit: contain;
+      border-radius: 18px;
+    }
+
+    .popup-caption {
+      margin-top: 8px;
+      background: #fff;
+      color: #0f172a;
+      font-weight: 800;
+      font-size: 1.05rem;
+      padding: 5px 16px;
+      border-radius: 999px;
+      box-shadow: 0 6px 14px rgba(15, 23, 42, 0.2);
+    }
+
+    @keyframes popBounce {
+      0% {
+        opacity: 0;
+        transform: scale(0.2) translateY(90px) rotate(-12deg);
+      }
+      18% {
+        opacity: 1;
+        transform: scale(1.16) translateY(-16px) rotate(5deg);
+      }
+      30% {
+        opacity: 1;
+        transform: scale(0.95) translateY(4px) rotate(-2deg);
+      }
+      42% {
+        opacity: 1;
+        transform: scale(1.03) translateY(0) rotate(0deg);
+      }
+      82% {
+        opacity: 1;
+        transform: scale(1) translateY(0) rotate(0deg);
+      }
+      100% {
+        opacity: 0;
+        transform: scale(0.7) translateY(-40px) rotate(6deg);
+      }
+    }
+
+    /* アクションボタン */
+    .stage-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .btn {
+      appearance: none;
+      border: none;
+      border-radius: 12px;
+      padding: 11px 16px;
+      font-size: 0.95rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, opacity 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .btn:active {
+      transform: scale(0.97);
+    }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #fff;
+      flex: 1 1 180px;
+    }
+
+    .btn-primary:hover:not(:disabled) {
+      background: var(--primary-hover);
+    }
+
+    .btn-danger {
+      background: var(--danger);
+      color: #fff;
+      flex: 1 1 180px;
+    }
+
+    .btn-secondary {
+      background: var(--secondary);
+      color: #fff;
+      flex: 1 1 160px;
+    }
+
+    .btn-secondary:hover:not(:disabled) {
+      background: var(--secondary-hover);
+    }
+
+    .btn-ghost {
+      background: #f1f5f9;
+      color: var(--text);
+      padding: 7px 12px;
+      font-size: 0.82rem;
+    }
+
+    .btn-ghost:hover {
+      background: #e2e8f0;
+    }
+
+    /* サイドパネル */
+    .section-title {
+      font-size: 0.95rem;
+      font-weight: 800;
+      color: #334155;
+      margin-bottom: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .panel-block + .panel-block {
+      margin-top: 18px;
+      padding-top: 16px;
+      border-top: 1px solid var(--border);
+    }
+
+    .illust-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 8px;
+    }
+
+    .illust-btn {
+      border: 2px solid var(--border);
+      background: #fff;
+      border-radius: 12px;
+      padding: 9px 10px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--text);
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.15s ease;
+    }
+
+    .illust-btn:hover {
+      border-color: #cbd5e1;
+      background: #f8fafc;
+    }
+
+    .illust-btn.active {
+      border-color: var(--primary);
+      background: #fff7ed;
+      color: #c2410c;
+    }
+
+    .upload-area {
+      margin-top: 10px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      background: #f8fafc;
+      border: 1px dashed #cbd5e1;
+      border-radius: 12px;
+      padding: 10px;
+    }
+
+    .upload-area input[type="file"] {
+      display: none;
+    }
+
+    .upload-thumb {
+      width: 42px;
+      height: 42px;
+      border-radius: 8px;
+      object-fit: cover;
+      background: #e2e8f0;
+      display: none;
+    }
+
+    .upload-thumb.visible {
+      display: block;
+    }
+
+    .upload-label {
+      font-size: 0.84rem;
+      font-weight: 700;
+      color: var(--secondary);
+      cursor: pointer;
+      text-decoration: underline;
+    }
+
+    .upload-name {
+      font-size: 0.78rem;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 140px;
+    }
+
+    /* トグルスイッチ */
+    .toggle-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .toggle-row input {
+      width: 42px;
+      height: 24px;
+      appearance: none;
+      background: #cbd5e1;
+      border-radius: 999px;
+      position: relative;
+      cursor: pointer;
+      transition: background 0.2s ease;
+      flex-shrink: 0;
+    }
+
+    .toggle-row input::after {
+      content: "";
+      position: absolute;
+      top: 3px;
+      left: 3px;
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #fff;
+      transition: transform 0.2s ease;
+      box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
+    }
+
+    .toggle-row input:checked {
+      background: var(--primary);
+    }
+
+    .toggle-row input:checked::after {
+      transform: translateX(18px);
+    }
+
+    .counter-box {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #f8fafc;
+      border-radius: 12px;
+      padding: 12px 14px;
+    }
+
+    .counter-num {
+      font-size: 1.7rem;
+      font-weight: 900;
+      color: var(--primary);
+      line-height: 1;
+    }
+
+    .hint-text {
+      margin-top: 10px;
+      font-size: 0.8rem;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+
+    .error-banner {
+      display: none;
+      margin-top: 12px;
+      padding: 10px 12px;
+      border-radius: 10px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #b91c1c;
+      font-size: 0.85rem;
+      line-height: 1.45;
+    }
+
+    .error-banner.visible {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>てをあげて！ポップアップカメラ</h1>
+      <p>カメラの前で右手を上げると、イラストと紙吹雪が飛び出します</p>
+    </header>
+
+    <div class="app-grid">
+      <!-- 左側：カメラステージ -->
+      <section class="card">
+        <div class="stage-wrapper" id="stageWrapper">
+          <video id="webcam" autoplay playsinline muted></video>
+          <canvas id="skeletonCanvas"></canvas>
+          <canvas id="confettiCanvas"></canvas>
+
+          <div class="placeholder" id="placeholder">
+            <span class="placeholder-icon">📷</span>
+            <div>「カメラをスタート」を押すと始まります<br />カメラなしでも「テスト再生」で試せます</div>
+          </div>
+
+          <div class="status-bar">
+            <div class="pill" id="statusPill">
+              <span class="dot"></span>
+              <span id="statusText">待機中</span>
+            </div>
+            <div class="pill">
+              <span>回数: <strong id="topCount">0</strong></span>
+            </div>
+          </div>
+
+          <div class="popup-layer">
+            <div class="popup-box" id="popupBox"></div>
+          </div>
+        </div>
+
+        <div class="stage-actions">
+          <button class="btn btn-primary" id="cameraBtn">📷 カメラをスタート</button>
+          <button class="btn btn-secondary" id="testBtn">✨ テスト再生してみる</button>
+        </div>
+
+        <div class="error-banner" id="errorBanner"></div>
+      </section>
+
+      <!-- 右側：設定パネル -->
+      <aside class="card">
+        <div class="panel-block">
+          <div class="section-title">飛び出すイラスト</div>
+          <div class="illust-grid" id="illustGrid">
+            <button class="illust-btn active" data-mode="random">🎲 ランダム</button>
+            <button class="illust-btn" data-mode="cat">🐱 ネコ</button>
+            <button class="illust-btn" data-mode="sun">☀️ 太陽</button>
+            <button class="illust-btn" data-mode="cracker">🎉 クラッカー</button>
+            <button class="illust-btn" data-mode="shiba">🐕 柴犬</button>
+            <button class="illust-btn" data-mode="rocket">🚀 ロケット</button>
+            <button class="illust-btn" data-mode="custom" style="grid-column: span 2;">🖼️ 自分の画像を使う</button>
+          </div>
+
+          <div class="upload-area">
+            <img id="uploadThumb" class="upload-thumb" alt="アップロード画像プレビュー" />
+            <label for="imageUpload" class="upload-label">画像を選ぶ</label>
+            <input type="file" id="imageUpload" accept="image/*" />
+            <span class="upload-name" id="uploadName">未選択</span>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <div class="section-title">オプション</div>
+          <div class="toggle-list">
+            <label class="toggle-row">
+              <span>骨格ガイドを表示</span>
+              <input type="checkbox" id="skeletonToggle" checked />
+            </label>
+            <label class="toggle-row">
+              <span>左右判定を反転</span>
+              <input type="checkbox" id="flipSideToggle" />
+            </label>
+            <label class="toggle-row">
+              <span>効果音（ON / OFF）</span>
+              <input type="checkbox" id="soundToggle" checked />
+            </label>
+          </div>
+        </div>
+
+        <div class="panel-block">
+          <div class="section-title">
+            <span>手を上げた回数</span>
+            <button class="btn btn-ghost" id="resetCountBtn">リセット</button>
+          </div>
+          <div class="counter-box">
+            <span>合計カウント</span>
+            <span class="counter-num" id="sideCount">0</span>
+          </div>
+          <p class="hint-text">
+            肩より上に右手を上げると反応します。一度手を下げてからもう一度上げると、続けてカウントされます。逆の手で反応する場合は「左右判定を反転」をオンにしてください。
+          </p>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module">
+    import {
+      PoseLandmarker,
+      FilesetResolver
+    } from "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
+
+    // =====================================
+    // オリジナルSVGイラスト（5種類）
+    // =====================================
+    const ILLUSTRATIONS = {
+      cat: {
+        label: "ニャーン！🐾",
+        svg: `
+          <svg viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="110" cy="110" r="98" fill="#FEF3C7" stroke="#F59E0B" stroke-width="6"/>
+            <polygon points="56,88 48,38 92,62" fill="#FB923C" stroke="#9A3412" stroke-width="4" stroke-linejoin="round"/>
+            <polygon points="60,78 55,49 82,64" fill="#FDBA74"/>
+            <polygon points="164,88 172,38 128,62" fill="#FB923C" stroke="#9A3412" stroke-width="4" stroke-linejoin="round"/>
+            <polygon points="160,78 165,49 138,64" fill="#FDBA74"/>
+            <ellipse cx="110" cy="118" rx="64" ry="54" fill="#FB923C" stroke="#9A3412" stroke-width="4"/>
+            <path d="M98 67 L110 82 L122 67" fill="none" stroke="#C2410C" stroke-width="5" stroke-linecap="round"/>
+            <circle cx="86" cy="112" r="7.5" fill="#1E293B"/>
+            <circle cx="134" cy="112" r="7.5" fill="#1E293B"/>
+            <circle cx="83" cy="109" r="2.5" fill="#FFF"/>
+            <circle cx="131" cy="109" r="2.5" fill="#FFF"/>
+            <ellipse cx="70" cy="126" rx="10" ry="6" fill="#FDA4AF" opacity="0.8"/>
+            <ellipse cx="150" cy="126" rx="10" ry="6" fill="#FDA4AF" opacity="0.8"/>
+            <polygon points="105,123 115,123 110,129" fill="#F43F5E"/>
+            <path d="M110 129 Q102 139 95 133 M110 129 Q118 139 125 133" fill="none" stroke="#7C2D12" stroke-width="3.5" stroke-linecap="round"/>
+            <path d="M52 118 L72 121 M50 130 L72 129 M168 118 L148 121 M170 130 L148 129" stroke="#9A3412" stroke-width="3" stroke-linecap="round"/>
+            <ellipse cx="166" cy="158" rx="18" ry="22" transform="rotate(-18 166 158)" fill="#FED7AA" stroke="#9A3412" stroke-width="4"/>
+            <circle cx="160" cy="152" r="3.5" fill="#FB7185"/>
+            <circle cx="168" cy="148" r="3.5" fill="#FB7185"/>
+            <circle cx="174" cy="154" r="3.5" fill="#FB7185"/>
+            <ellipse cx="166" cy="161" rx="6" ry="5" fill="#FB7185"/>
+          </svg>`
+      },
+      sun: {
+        label: "ピカピカ！☀️",
+        svg: `
+          <svg viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
+            <g stroke="#F59E0B" stroke-width="10" stroke-linecap="round">
+              <line x1="110" y1="16" x2="110" y2="38"/>
+              <line x1="110" y1="182" x2="110" y2="204"/>
+              <line x1="16" y1="110" x2="38" y2="110"/>
+              <line x1="182" y1="110" x2="204" y2="110"/>
+              <line x1="43" y1="43" x2="59" y2="59"/>
+              <line x1="161" y1="161" x2="177" y2="177"/>
+              <line x1="177" y1="43" x2="161" y2="59"/>
+              <line x1="59" y1="161" x2="43" y2="177"/>
+            </g>
+            <circle cx="110" cy="110" r="62" fill="#FDE047" stroke="#F59E0B" stroke-width="6"/>
+            <circle cx="88" cy="102" r="7" fill="#1E293B"/>
+            <circle cx="132" cy="102" r="7" fill="#1E293B"/>
+            <circle cx="86" cy="99" r="2.5" fill="#FFF"/>
+            <circle cx="130" cy="99" r="2.5" fill="#FFF"/>
+            <ellipse cx="74" cy="116" rx="10" ry="6" fill="#FB7185" opacity="0.65"/>
+            <ellipse cx="146" cy="116" rx="10" ry="6" fill="#FB7185" opacity="0.65"/>
+            <path d="M90 124 Q110 144 130 124" fill="none" stroke="#B45309" stroke-width="5" stroke-linecap="round"/>
+          </svg>`
+      },
+      cracker: {
+        label: "お見事！🎉",
+        svg: `
+          <svg viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="110" cy="110" r="96" fill="#EFF6FF" stroke="#38BDF8" stroke-width="6"/>
+            <polygon points="44,176 92,92 128,128" fill="#F43F5E" stroke="#881337" stroke-width="4" stroke-linejoin="round"/>
+            <path d="M68 134 L106 152 M80 112 L117 139" stroke="#FDE047" stroke-width="6" stroke-linecap="round"/>
+            <path d="M108 82 Q125 46 154 54" fill="none" stroke="#F59E0B" stroke-width="6" stroke-linecap="round"/>
+            <path d="M126 102 Q160 88 178 106" fill="none" stroke="#10B981" stroke-width="6" stroke-linecap="round"/>
+            <path d="M98 72 Q96 40 116 32" fill="none" stroke="#8B5CF6" stroke-width="6" stroke-linecap="round"/>
+            <polygon points="154,42 158,52 169,52 160,58 164,69 154,62 144,69 148,58 139,52 150,52" fill="#FACC15"/>
+            <circle cx="172" cy="78" r="7" fill="#EC4899"/>
+            <circle cx="142" cy="138" r="6" fill="#3B82F6"/>
+            <rect x="122" y="58" width="10" height="10" rx="2" transform="rotate(25 127 63)" fill="#22C55E"/>
+          </svg>`
+      },
+      shiba: {
+        label: "ワンダフル！🐕",
+        svg: `
+          <svg viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="110" cy="110" r="96" fill="#ECFDF5" stroke="#10B981" stroke-width="6"/>
+            <polygon points="58,92 50,42 92,66" fill="#D97706" stroke="#78350F" stroke-width="4" stroke-linejoin="round"/>
+            <polygon points="162,92 170,42 128,66" fill="#D97706" stroke="#78350F" stroke-width="4" stroke-linejoin="round"/>
+            <ellipse cx="110" cy="118" rx="64" ry="56" fill="#D97706" stroke="#78350F" stroke-width="4"/>
+            <path d="M52 126 Q66 104 88 112 Q110 120 132 112 Q154 104 168 126 Q160 172 110 174 Q60 172 52 126 Z" fill="#FEF3C7"/>
+            <ellipse cx="88" cy="96" rx="7" ry="4.5" fill="#FEF3C7"/>
+            <ellipse cx="132" cy="96" rx="7" ry="4.5" fill="#FEF3C7"/>
+            <circle cx="86" cy="112" r="7" fill="#1E293B"/>
+            <circle cx="134" cy="112" r="7" fill="#1E293B"/>
+            <circle cx="84" cy="109" r="2.2" fill="#FFF"/>
+            <circle cx="132" cy="109" r="2.2" fill="#FFF"/>
+            <ellipse cx="110" cy="126" rx="9" ry="6.5" fill="#1E293B"/>
+            <path d="M110 132 L110 140 M96 138 Q110 152 124 138" fill="none" stroke="#78350F" stroke-width="3.5" stroke-linecap="round"/>
+            <ellipse cx="110" cy="150" rx="8" ry="10" fill="#FB7185"/>
+          </svg>`
+      },
+      rocket: {
+        label: "発射ー！🚀",
+        svg: `
+          <svg viewBox="0 0 220 220" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="110" cy="110" r="96" fill="#1E1B4B" stroke="#818CF8" stroke-width="6"/>
+            <circle cx="52" cy="64" r="3" fill="#FFF"/>
+            <circle cx="168" cy="58" r="4" fill="#FDE047"/>
+            <circle cx="174" cy="134" r="3" fill="#FFF"/>
+            <circle cx="48" cy="146" r="3.5" fill="#93C5FD"/>
+            <g transform="rotate(35 110 110)">
+              <path d="M90 152 Q110 198 130 152 Z" fill="#F97316"/>
+              <path d="M98 152 Q110 180 122 152 Z" fill="#FDE047"/>
+              <polygon points="82,124 62,154 88,148" fill="#EF4444" stroke="#7F1D1D" stroke-width="3" stroke-linejoin="round"/>
+              <polygon points="138,124 158,154 132,148" fill="#EF4444" stroke="#7F1D1D" stroke-width="3" stroke-linejoin="round"/>
+              <path d="M110 34 C138 62 142 106 134 152 L86 152 C78 106 82 62 110 34 Z" fill="#F8FAFC" stroke="#334155" stroke-width="4"/>
+              <path d="M110 34 C122 46 129 60 133 74 L87 74 C91 60 98 46 110 34 Z" fill="#EF4444"/>
+              <circle cx="110" cy="102" r="16" fill="#38BDF8" stroke="#1E3A8A" stroke-width="4"/>
+              <circle cx="105" cy="97" r="4" fill="#E0F2FE"/>
+            </g>
+          </svg>`
+      }
+    };
+
+    const ILLUSTRATION_KEYS = Object.keys(ILLUSTRATIONS);
+
+    // =====================================
+    // DOM参照とアプリ状態
+    // =====================================
+    const video = document.getElementById("webcam");
+    const skeletonCanvas = document.getElementById("skeletonCanvas");
+    const skeletonCtx = skeletonCanvas.getContext("2d");
+    const confettiCanvas = document.getElementById("confettiCanvas");
+    const confettiCtx = confettiCanvas.getContext("2d");
+    const placeholder = document.getElementById("placeholder");
+    const statusPill = document.getElementById("statusPill");
+    const statusText = document.getElementById("statusText");
+    const popupBox = document.getElementById("popupBox");
+    const cameraBtn = document.getElementById("cameraBtn");
+    const testBtn = document.getElementById("testBtn");
+    const errorBanner = document.getElementById("errorBanner");
+    const illustGrid = document.getElementById("illustGrid");
+    const imageUpload = document.getElementById("imageUpload");
+    const uploadThumb = document.getElementById("uploadThumb");
+    const uploadName = document.getElementById("uploadName");
+    const skeletonToggle = document.getElementById("skeletonToggle");
+    const flipSideToggle = document.getElementById("flipSideToggle");
+    const soundToggle = document.getElementById("soundToggle");
+    const topCount = document.getElementById("topCount");
+    const sideCount = document.getElementById("sideCount");
+    const resetCountBtn = document.getElementById("resetCountBtn");
+
+    let poseLandmarker = null;
+    let stream = null;
+    let isCameraRunning = false;
+    let rafId = null;
+    let lastVideoTime = -1;
+
+    let selectedMode = "random";
+    let customImageUrl = null;
+    let triggerCount = 0;
+
+    // 誤検知防止用のフレームカウンター
+    const HOLD_FRAMES_TO_TRIGGER = 5;
+    const LOWER_FRAMES_TO_RESET = 6;
+    let raisedFrames = 0;
+    let loweredFrames = 0;
+    let isCurrentlyRaised = false;
+    let popupTimeoutId = null;
+
+    // =====================================
+    // Web Audio API 効果音
+    // =====================================
+    let audioCtx = null;
+
+    function playPopSound() {
+      if (!soundToggle.checked) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === "suspended") {
+          audioCtx.resume();
+        }
+
+        const now = audioCtx.currentTime;
+        const notes = [523.25, 659.25, 783.99, 1046.5]; // C5, E5, G5, C6
+        notes.forEach((freq, idx) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = idx === notes.length - 1 ? "triangle" : "sine";
+          osc.frequency.setValueAtTime(freq, now + idx * 0.06);
+
+          gain.gain.setValueAtTime(0.001, now + idx * 0.06);
+          gain.gain.exponentialRampToValueAtTime(0.16, now + idx * 0.06 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.06 + 0.22);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + idx * 0.06);
+          osc.stop(now + idx * 0.06 + 0.24);
+        });
+      } catch (err) {
+        console.warn("効果音の再生に失敗しました:", err);
+      }
+    }
+
+    // =====================================
+    // 紙吹雪エフェクト
+    // =====================================
+    let confettiParticles = [];
+    let confettiRafId = null;
+    const CONFETTI_COLORS = ["#f97316", "#facc15", "#10b981", "#38bdf8", "#f43f5e", "#a855f7"];
+
+    function resizeConfettiCanvas() {
+      const rect = confettiCanvas.getBoundingClientRect();
+      confettiCanvas.width = rect.width;
+      confettiCanvas.height = rect.height;
+    }
+
+    function launchConfetti() {
+      resizeConfettiCanvas();
+      const cx = confettiCanvas.width / 2;
+      const cy = confettiCanvas.height * 0.48;
+
+      for (let i = 0; i < 60; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const speed = 3 + Math.random() * 8;
+        confettiParticles.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 3.5,
+          size: 6 + Math.random() * 6,
+          color: CONFETTI_COLORS[Math.floor(Math.random() * CONFETTI_COLORS.length)],
+          rotation: Math.random() * Math.PI * 2,
+          vRot: (Math.random() - 0.5) * 0.25,
+          life: 1
+        });
+      }
+
+      if (!confettiRafId) {
+        animateConfetti();
+      }
+    }
+
+    function animateConfetti() {
+      confettiCtx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+
+      for (let i = confettiParticles.length - 1; i >= 0; i--) {
+        const p = confettiParticles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.vy += 0.22; // 重力
+        p.vx *= 0.99;
+        p.rotation += p.vRot;
+        p.life -= 0.015;
+
+        if (p.life <= 0) {
+          confettiParticles.splice(i, 1);
+          continue;
+        }
+
+        confettiCtx.save();
+        confettiCtx.globalAlpha = Math.max(0, p.life);
+        confettiCtx.translate(p.x, p.y);
+        confettiCtx.rotate(p.rotation);
+        confettiCtx.fillStyle = p.color;
+        confettiCtx.fillRect(-p.size / 2, -p.size / 3, p.size, p.size * 0.65);
+        confettiCtx.restore();
+      }
+
+      if (confettiParticles.length > 0) {
+        confettiRafId = requestAnimationFrame(animateConfetti);
+      } else {
+        confettiRafId = null;
+      }
+    }
+
+    // =====================================
+    // ポップアップ表示処理
+    // =====================================
+    function updateCountDisplay() {
+      topCount.textContent = String(triggerCount);
+      sideCount.textContent = String(triggerCount);
+    }
+
+    function triggerPopup(countIncrement = true) {
+      if (countIncrement) {
+        triggerCount += 1;
+        updateCountDisplay();
+      }
+
+      let contentHtml = "";
+      if (selectedMode === "custom" && customImageUrl) {
+        contentHtml = `
+          <img src="${customImageUrl}" alt="カスタムイラスト" />
+          <div class="popup-caption">ナイス挙手！✨</div>
+        `;
+      } else {
+        const key =
+          selectedMode === "random" || selectedMode === "custom"
+            ? ILLUSTRATION_KEYS[Math.floor(Math.random() * ILLUSTRATION_KEYS.length)]
+            : selectedMode;
+        const item = ILLUSTRATIONS[key];
+        contentHtml = `${item.svg}<div class="popup-caption">${item.label}</div>`;
+      }
+
+      popupBox.innerHTML = contentHtml;
+      popupBox.classList.remove("show");
+      void popupBox.offsetWidth; // アニメーション再起動用リフロー
+      popupBox.classList.add("show");
+
+      clearTimeout(popupTimeoutId);
+      popupTimeoutId = setTimeout(() => {
+        popupBox.classList.remove("show");
+      }, 2250);
+
+      launchConfetti();
+      playPopSound();
+    }
+
+    // =====================================
+    // MediaPipe Pose Landmarker 初期化＆検知
+    // =====================================
+    function setStatus(text, type = "") {
+      statusText.textContent = text;
+      statusPill.className = "pill" + (type ? ` ${type}` : "");
+    }
+
+    function showError(msg) {
+      errorBanner.textContent = msg;
+      errorBanner.classList.add("visible");
+    }
+
+    function clearError() {
+      errorBanner.textContent = "";
+      errorBanner.classList.remove("visible");
+    }
+
+    async function ensurePoseLandmarker() {
+      if (poseLandmarker) return poseLandmarker;
+
+      setStatus("AIモデルを読み込み中...", "loading");
+      const vision = await FilesetResolver.forVisionTasks(
+        "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm"
+      );
+
+      const modelAssetPath =
+        "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task";
+
+      try {
+        poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath, delegate: "GPU" },
+          runningMode: "VIDEO",
+          numPoses: 1
+        });
+      } catch {
+        poseLandmarker = await PoseLandmarker.createFromOptions(vision, {
+          baseOptions: { modelAssetPath, delegate: "CPU" },
+          runningMode: "VIDEO",
+          numPoses: 1
+        });
+      }
+
+      return poseLandmarker;
+    }
+
+    const UPPER_BODY_CONNECTIONS = [
+      [11, 12], // 両肩
+      [11, 13], [13, 15], // 左腕
+      [12, 14], [14, 16], // 右腕
+      [11, 23], [12, 24], [23, 24] // 胴体
+    ];
+
+    function drawSkeleton(landmarks, trackedIndices, isRaised) {
+      const w = skeletonCanvas.width;
+      const h = skeletonCanvas.height;
+      skeletonCtx.clearRect(0, 0, w, h);
+
+      if (!skeletonToggle.checked) return;
+
+      const [sIdx, eIdx, wIdx] = trackedIndices;
+
+      // 接続線を描画
+      skeletonCtx.lineWidth = 4;
+      skeletonCtx.lineCap = "round";
+      for (const [a, b] of UPPER_BODY_CONNECTIONS) {
+        const p1 = landmarks[a];
+        const p2 = landmarks[b];
+        if (!p1 || !p2 || (p1.visibility ?? 1) < 0.4 || (p2.visibility ?? 1) < 0.4) continue;
+
+        const isTrackedArm = (a === sIdx && b === eIdx) || (a === eIdx && b === wIdx);
+        skeletonCtx.strokeStyle = isTrackedArm
+          ? (isRaised ? "#10b981" : "#f97316")
+          : "rgba(56, 189, 248, 0.7)";
+
+        skeletonCtx.beginPath();
+        skeletonCtx.moveTo(p1.x * w, p1.y * h);
+        skeletonCtx.lineTo(p2.x * w, p2.y * h);
+        skeletonCtx.stroke();
+      }
+
+      // 主要関節の点を描画
+      [11, 12, 13, 14, 15, 16].forEach((idx) => {
+        const p = landmarks[idx];
+        if (!p || (p.visibility ?? 1) < 0.4) return;
+        const isTracked = trackedIndices.includes(idx);
+
+        skeletonCtx.beginPath();
+        skeletonCtx.arc(p.x * w, p.y * h, isTracked ? 7 : 5, 0, Math.PI * 2);
+        skeletonCtx.fillStyle = isTracked
+          ? (isRaised ? "#34d399" : "#fb923c")
+          : "#38bdf8";
+        skeletonCtx.fill();
+        skeletonCtx.lineWidth = 2;
+        skeletonCtx.strokeStyle = "#ffffff";
+        skeletonCtx.stroke();
+      });
+    }
+
+    function detectLoop() {
+      if (!isCameraRunning) return;
+
+      if (video.readyState >= 2 && video.videoWidth > 0) {
+        if (
+          skeletonCanvas.width !== video.videoWidth ||
+          skeletonCanvas.height !== video.videoHeight
+        ) {
+          skeletonCanvas.width = video.videoWidth;
+          skeletonCanvas.height = video.videoHeight;
+        }
+
+        if (video.currentTime !== lastVideoTime) {
+          lastVideoTime = video.currentTime;
+          const result = poseLandmarker.detectForVideo(video, performance.now());
+
+          if (result.landmarks && result.landmarks.length > 0) {
+            const lm = result.landmarks[0];
+            // 通常は右手(12:右肩, 14:右肘, 16:右手首)。反転時は左手(11, 13, 15)
+            const tracked = flipSideToggle.checked ? [11, 13, 15] : [12, 14, 16];
+            const shoulder = lm[tracked[0]];
+            const elbow = lm[tracked[1]];
+            const wrist = lm[tracked[2]];
+
+            const shoulderVisible = shoulder && (shoulder.visibility ?? 1) > 0.45;
+            const wristVisible = wrist && (wrist.visibility ?? 1) > 0.45;
+            const elbowVisible = elbow && (elbow.visibility ?? 1) > 0.45;
+
+            const wristAboveShoulder = shoulderVisible && wristVisible && wrist.y < shoulder.y - 0.05;
+            const elbowAboveShoulder =
+              shoulderVisible &&
+              elbowVisible &&
+              wristVisible &&
+              elbow.y < shoulder.y - 0.02 &&
+              wrist.y < elbow.y;
+
+            const raisedNow = wristAboveShoulder || elbowAboveShoulder;
+
+            if (raisedNow) {
+              raisedFrames += 1;
+              loweredFrames = 0;
+
+              if (raisedFrames >= HOLD_FRAMES_TO_TRIGGER && !isCurrentlyRaised) {
+                isCurrentlyRaised = true;
+                triggerPopup(true);
+              }
+              setStatus("右手を検知中！✨", "detected");
+            } else {
+              raisedFrames = 0;
+              loweredFrames += 1;
+              if (loweredFrames >= LOWER_FRAMES_TO_RESET) {
+                isCurrentlyRaised = false;
+              }
+              setStatus("右手を上げてみてね！", "active");
+            }
+
+            drawSkeleton(lm, tracked, raisedNow);
+          } else {
+            skeletonCtx.clearRect(0, 0, skeletonCanvas.width, skeletonCanvas.height);
+            raisedFrames = 0;
+            setStatus("カメラに上半身を映してください", "active");
+          }
+        }
+      }
+
+      rafId = requestAnimationFrame(detectLoop);
+    }
+
+    async function startCamera() {
+      clearError();
+      cameraBtn.disabled = true;
+
+      try {
+        await ensurePoseLandmarker();
+
+        setStatus("カメラを起動中...", "loading");
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+          audio: false
+        });
+
+        video.srcObject = stream;
+        await video.play();
+
+        placeholder.style.display = "none";
+        isCameraRunning = true;
+        raisedFrames = 0;
+        loweredFrames = 0;
+        isCurrentlyRaised = false;
+        lastVideoTime = -1;
+
+        cameraBtn.textContent = "⏹️ カメラを停止";
+        cameraBtn.classList.remove("btn-primary");
+        cameraBtn.classList.add("btn-danger");
+        setStatus("右手を上げてみてね！", "active");
+
+        detectLoop();
+      } catch (err) {
+        console.error(err);
+        stopCamera();
+        showError(
+          "カメラの起動またはAIモデルの読み込みに失敗しました。ブラウザのカメラ許可を確認し、HTTPSまたはローカルサーバー（localhost）経由で開いているか確認してください。"
+        );
+      } finally {
+        cameraBtn.disabled = false;
+      }
+    }
+
+    function stopCamera() {
+      isCameraRunning = false;
+      if (rafId) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      if (stream) {
+        stream.getTracks().forEach((track) => track.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+      skeletonCtx.clearRect(0, 0, skeletonCanvas.width, skeletonCanvas.height);
+      placeholder.style.display = "block";
+
+      cameraBtn.textContent = "📷 カメラをスタート";
+      cameraBtn.classList.remove("btn-danger");
+      cameraBtn.classList.add("btn-primary");
+      setStatus("待機中", "");
+    }
+
+    // =====================================
+    // UIイベント設定
+    // =====================================
+    cameraBtn.addEventListener("click", () => {
+      if (isCameraRunning) {
+        stopCamera();
+      } else {
+        startCamera();
+      }
+    });
+
+    testBtn.addEventListener("click", () => {
+      triggerPopup(true);
+    });
+
+    resetCountBtn.addEventListener("click", () => {
+      triggerCount = 0;
+      updateCountDisplay();
+    });
+
+    illustGrid.addEventListener("click", (e) => {
+      const btn = e.target.closest(".illust-btn");
+      if (!btn) return;
+
+      selectedMode = btn.dataset.mode;
+      illustGrid.querySelectorAll(".illust-btn").forEach((el) => el.classList.remove("active"));
+      btn.classList.add("active");
+
+      if (selectedMode === "custom" && !customImageUrl) {
+        imageUpload.click();
+      }
+    });
+
+    imageUpload.addEventListener("change", (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+
+      if (customImageUrl) {
+        URL.revokeObjectURL(customImageUrl);
+      }
+      customImageUrl = URL.createObjectURL(file);
+      uploadThumb.src = customImageUrl;
+      uploadThumb.classList.add("visible");
+      uploadName.textContent = file.name;
+
+      selectedMode = "custom";
+      illustGrid.querySelectorAll(".illust-btn").forEach((el) => {
+        el.classList.toggle("active", el.dataset.mode === "custom");
+      });
+    });
+
+    window.addEventListener("resize", resizeConfettiCanvas);
+    resizeConfettiCanvas();
+  </script>
+</body>
+</html>
